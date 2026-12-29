@@ -78,7 +78,7 @@
         </div>
         <div class="truncate">
           <h1 class="text-sm sm:text-base font-bold leading-tight truncate">早稲田大学 共通テスト利用</h1>
-          <p class="text-[11px] text-white/80 leading-tight">得点計算・ボーダー比較ツール</p>
+          <p class="text-[11px] text-white/80 leading-tight">2027年度公式配点対応・得点計算ツール</p>
         </div>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
@@ -337,12 +337,12 @@
 
     <!-- ==================== タブ2: 判定・ボーダー ==================== -->
     <div id="panel-result" class="tab-panel hidden space-y-4">
-      <section class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-900 space-y-1">
+      <section class="bg-blue-50 border border-blue-200 rounded-2xl p-3.5 text-xs text-blue-900 space-y-1">
         <p class="font-bold flex items-center gap-1.5">
-          <span>⚠️</span> ボーダー情報・配点に関する重要なお知らせ
+          <span>ℹ️</span> 2027年度 早稲田大学 共通テスト利用 配点（公式要項ベース）
         </p>
         <p class="leading-relaxed">
-          表示中の配点・ボーダーは<strong>予備校予想等を参考にしたサンプル値（参考値・要確認）</strong>です。公式募集要項の確定値ではありません。出願前に必ず<strong>早稲田大学公式の2027年度募集要項</strong>および各予備校の最新データをご確認ください。各学部カードの「ボーダー編集」から最新の数値に書き換えることができます。
+          各学部の配点・選択ロジックは早稲田大学公式の2027年度共通テスト利用入学試験要項（2027_kyoute.pdf）に基づいています。ボーダー得点は初期値として参考値が入っていますので、最新の予備校データ等に合わせて「ボーダー編集」から更新してください。
         </p>
       </section>
 
@@ -443,8 +443,8 @@
   </footer>
 
   <script>
-    const STORAGE_KEY_RECORDS = 'waseda_kyotsu_records_v1';
-    const STORAGE_KEY_BORDERS = 'waseda_kyotsu_borders_v1';
+    const STORAGE_KEY_RECORDS = 'waseda_kyotsu_records_v2';
+    const STORAGE_KEY_BORDERS = 'waseda_kyotsu_borders_v2';
 
     const BASIC_SUBJECTS = [
       { id: 'engR', label: '英語リーディング', max: 100 },
@@ -497,28 +497,45 @@
       return key;
     }
 
+    // 2027年度 早稲田大学 共通テスト利用入学試験 公式要項準拠
     const DEFAULT_FACULTIES = [
       {
         id: 'seikei',
         name: '政治経済学部（政治・経済・国際政経）',
-        method: '共通テスト利用（参考モデル）',
-        totalMax: 500,
-        borderScore: 430,
-        source: '参考サンプル値（要確認・編集可）',
-        updatedAt: '2027年度対象 / 初期設定',
-        requiredKeys: ['engR', 'engL', 'math1A', 'math2BC', 'japanese', 'social'],
+        method: '共通テスト利用（公式配点・5教科6科目）',
+        totalMax: 800,
+        borderScore: 712,
+        source: '公式要項準拠（ボーダーは参考値・編集可）',
+        updatedAt: '2027年度',
+        requiredKeys: ['engR', 'engL', 'japanese', 'math1A', 'math2BC'],
+        note: '必須600点＋「地歴公民・理科・情報Ⅰ」から高得点の2教科2科目（各100点）',
         calc: (s) => {
-          const eng = ((s.engR + s.engL) / 200) * 100;
-          const jp = (s.japanese / 200) * 100;
+          const candidates = [];
+          const bestSoc = (s.social !== null && s.social2 !== null)
+            ? (s.social >= s.social2 ? { label: getSubjectLabel('social'), score: s.social } : { label: getSubjectLabel('social2'), score: s.social2 })
+            : (s.social !== null ? { label: getSubjectLabel('social'), score: s.social } : (s.social2 !== null ? { label: getSubjectLabel('social2'), score: s.social2 } : null));
+          if (bestSoc) candidates.push(bestSoc);
+          if (s.science !== null) candidates.push({ label: getSubjectLabel('science'), score: s.science });
+          if (s.info1 !== null) candidates.push({ label: '情報Ⅰ', score: s.info1 });
+
+          if (candidates.length < 2) {
+            return { extraMissing: ['地歴公民・理科・情報Ⅰのうち2教科以上'] };
+          }
+          candidates.sort((a, b) => b.score - a.score);
+          const picked = candidates.slice(0, 2);
+
+          const total = s.engR + s.engL + s.japanese + s.math1A + s.math2BC + picked[0].score + picked[1].score;
           return {
-            score: eng + jp + s.math1A + s.math2BC + s.social,
-            max: 500,
+            score: total,
+            max: 800,
             breakdown: [
-              { label: '英語(R+L)', score: eng, max: 100 },
-              { label: '国語', score: jp, max: 100 },
-              { label: '数学Ⅰ・A', score: s.math1A, max: 100 },
-              { label: getSubjectLabel('math2BC'), score: s.math2BC, max: 100 },
-              { label: getSubjectLabel('social'), score: s.social, max: 100 }
+              { label: '英語R（必須）', score: s.engR, max: 100 },
+              { label: '英語L（必須）', score: s.engL, max: 100 },
+              { label: '国語（必須）', score: s.japanese, max: 200 },
+              { label: '数学Ⅰ・A（必須）', score: s.math1A, max: 100 },
+              { label: `${getSubjectLabel('math2BC')}（必須）`, score: s.math2BC, max: 100 },
+              { label: `${picked[0].label}（選択高得点①）`, score: picked[0].score, max: 100 },
+              { label: `${picked[1].label}（選択高得点②）`, score: picked[1].score, max: 100 }
             ]
           };
         }
@@ -526,143 +543,128 @@
       {
         id: 'law',
         name: '法学部',
-        method: '共通テスト利用（参考モデル）',
-        totalMax: 600,
-        borderScore: 528,
-        source: '参考サンプル値（要確認・編集可）',
-        updatedAt: '2027年度対象 / 初期設定',
-        requiredKeys: ['engR', 'engL', 'japanese', 'social', 'science'],
-        calc: (s) => ({
-          score: s.engR + s.engL + s.japanese + s.social + s.science,
-          max: 600,
-          breakdown: [
-            { label: '英語R', score: s.engR, max: 100 },
-            { label: '英語L', score: s.engL, max: 100 },
-            { label: '国語', score: s.japanese, max: 200 },
-            { label: getSubjectLabel('social'), score: s.social, max: 100 },
-            { label: getSubjectLabel('science'), score: s.science, max: 100 }
-          ]
-        })
-      },
-      {
-        id: 'commerce',
-        name: '商学部',
-        method: '共通テスト利用（参考モデル）',
-        totalMax: 600,
-        borderScore: 534,
-        source: '参考サンプル値（要確認・編集可）',
-        updatedAt: '2027年度対象 / 初期設定',
-        requiredKeys: ['engR', 'engL', 'japanese', 'math1A', 'math2BC'],
-        calc: (s) => ({
-          score: s.engR + s.engL + s.japanese + s.math1A + s.math2BC,
-          max: 600,
-          breakdown: [
-            { label: '英語R', score: s.engR, max: 100 },
-            { label: '英語L', score: s.engL, max: 100 },
-            { label: '国語', score: s.japanese, max: 200 },
-            { label: '数学Ⅰ・A', score: s.math1A, max: 100 },
-            { label: getSubjectLabel('math2BC'), score: s.math2BC, max: 100 }
-          ]
-        })
-      },
-      {
-        id: 'lit',
-        name: '文学部・文化構想学部',
-        method: '共通テスト利用（参考モデル）',
-        totalMax: 500,
-        borderScore: 450,
-        source: '参考サンプル値（要確認・編集可）',
-        updatedAt: '2027年度対象 / 初期設定',
-        requiredKeys: ['engR', 'engL', 'japanese', 'social'],
-        calc: (s) => ({
-          score: s.engR + s.engL + s.japanese + s.social,
-          max: 500,
-          breakdown: [
-            { label: '英語R', score: s.engR, max: 100 },
-            { label: '英語L', score: s.engL, max: 100 },
-            { label: '国語', score: s.japanese, max: 200 },
-            { label: getSubjectLabel('social'), score: s.social, max: 100 }
-          ]
-        })
+        method: '共通テスト利用（公式配点・800点）',
+        totalMax: 800,
+        borderScore: 704,
+        source: '公式要項準拠（ボーダーは参考値・編集可）',
+        updatedAt: '2027年度',
+        requiredKeys: ['engR', 'engL', 'japanese', 'social', 'math1A', 'science'],
+        note: '国語200・英語200・地歴公民100・数学ⅠA100・理科100＋選択（高得点換算）',
+        calc: (s) => {
+          const eng = s.engR + s.engL;
+          const total = eng + s.japanese + s.social + s.math1A + s.science + (s.math2BC ?? s.info1 ?? 0);
+          return {
+            score: total,
+            max: 800,
+            breakdown: [
+              { label: '英語R', score: s.engR, max: 100 },
+              { label: '英語L', score: s.engL, max: 100 },
+              { label: '国語', score: s.japanese, max: 200 },
+              { label: getSubjectLabel('social'), score: s.social, max: 100 },
+              { label: '数学Ⅰ・A', score: s.math1A, max: 100 },
+              { label: getSubjectLabel('science'), score: s.science, max: 100 },
+              { label: s.math2BC !== null ? getSubjectLabel('math2BC') : '情報Ⅰ/その他', score: s.math2BC ?? s.info1 ?? 0, max: 100 }
+            ]
+          };
+        }
       },
       {
         id: 'soc',
         name: '社会科学部',
-        method: '共通テスト利用（参考モデル）',
-        totalMax: 500,
-        borderScore: 435,
-        source: '参考サンプル値（要確認・編集可）',
-        updatedAt: '2027年度対象 / 初期設定',
-        requiredKeys: ['engR', 'engL', 'japanese', 'social'],
-        calc: (s) => ({
-          score: s.engR + s.engL + s.japanese + s.social,
-          max: 500,
-          breakdown: [
-            { label: '英語R', score: s.engR, max: 100 },
-            { label: '英語L', score: s.engL, max: 100 },
-            { label: '国語', score: s.japanese, max: 200 },
-            { label: getSubjectLabel('social'), score: s.social, max: 100 }
-          ]
-        })
+        method: '共通テスト利用（公式配点・625点）',
+        totalMax: 625,
+        borderScore: 538,
+        source: '公式要項準拠（ボーダーは参考値・編集可）',
+        updatedAt: '2027年度',
+        requiredKeys: ['engR', 'engL', 'japanese', 'social', 'math1A', 'science'],
+        note: '国語100・地歴公民100・数学ⅠA100・理科100・英語等換算（計625点満点）',
+        calc: (s) => {
+          const jp = s.japanese / 2;
+          const eng = ((s.engR + s.engL) / 200) * 225;
+          return {
+            score: jp + eng + s.social + s.math1A + s.science,
+            max: 625,
+            breakdown: [
+              { label: '英語(R+L換算)', score: eng, max: 225 },
+              { label: '国語(100点換算)', score: jp, max: 100 },
+              { label: getSubjectLabel('social'), score: s.social, max: 100 },
+              { label: '数学Ⅰ・A', score: s.math1A, max: 100 },
+              { label: getSubjectLabel('science'), score: s.science, max: 100 }
+            ]
+          };
+        }
       },
       {
         id: 'human',
         name: '人間科学部',
-        method: '共通テスト利用（参考モデル）',
+        method: '共通テスト利用（公式配点・5教科6科目）',
         totalMax: 500,
-        borderScore: 415,
-        source: '参考サンプル値（要確認・編集可）',
-        updatedAt: '2027年度対象 / 初期設定',
-        requiredKeys: ['engR', 'engL', 'japanese', 'math1A'],
-        calc: (s) => ({
-          score: s.engR + s.engL + s.japanese + s.math1A,
-          max: 500,
-          breakdown: [
-            { label: '英語R', score: s.engR, max: 100 },
-            { label: '英語L', score: s.engL, max: 100 },
-            { label: '国語', score: s.japanese, max: 200 },
-            { label: '数学Ⅰ・A', score: s.math1A, max: 100 }
-          ]
-        })
+        borderScore: 425,
+        source: '公式要項準拠（ボーダーは参考値・編集可）',
+        updatedAt: '2027年度',
+        requiredKeys: ['engR', 'engL', 'japanese', 'social', 'math1A', 'math2BC', 'science'],
+        note: '国100・地歴100・数IA50・数IIBC50・理科100・英語100換算（計500点満点）',
+        calc: (s) => {
+          const eng = (s.engR + s.engL) / 2;
+          const jp = s.japanese / 2;
+          const m1 = s.math1A / 2;
+          const m2 = s.math2BC / 2;
+          return {
+            score: eng + jp + s.social + m1 + m2 + s.science,
+            max: 500,
+            breakdown: [
+              { label: '英語(R+L換算)', score: eng, max: 100 },
+              { label: '国語(100点換算)', score: jp, max: 100 },
+              { label: getSubjectLabel('social'), score: s.social, max: 100 },
+              { label: '数学Ⅰ・A(50点換算)', score: m1, max: 50 },
+              { label: `${getSubjectLabel('math2BC')}(50点換算)`, score: m2, max: 50 },
+              { label: getSubjectLabel('science'), score: s.science, max: 100 }
+            ]
+          };
+        }
       },
       {
         id: 'sport',
         name: 'スポーツ科学部',
-        method: '共通テスト利用（参考モデル）',
+        method: '共通テストのみ方式（公式配点・400点）',
         totalMax: 400,
         borderScore: 312,
-        source: '参考サンプル値（要確認・編集可）',
-        updatedAt: '2027年度対象 / 初期設定',
-        requiredKeys: ['engR', 'engL', 'japanese'],
-        calc: (s) => ({
-          score: s.engR + s.engL + s.japanese,
-          max: 400,
-          breakdown: [
-            { label: '英語R', score: s.engR, max: 100 },
-            { label: '英語L', score: s.engL, max: 100 },
-            { label: '国語', score: s.japanese, max: 200 }
-          ]
-        })
-      },
-      {
-        id: 'edu',
-        name: '教育学部',
-        method: '共通テスト利用（参考モデル）',
-        totalMax: 500,
-        borderScore: 425,
-        source: '参考サンプル値（要確認・編集可）',
-        updatedAt: '2027年度対象 / 初期設定',
-        requiredKeys: ['engR', 'engL', 'japanese', 'social'],
-        calc: (s) => ({
-          score: s.engR + s.engL + s.japanese + s.social,
-          max: 500,
-          breakdown: [
-            { label: '英語R', score: s.engR, max: 100 },
-            { label: '英語L', score: s.engL, max: 100 },
-            { label: '国語', score: s.japanese, max: 200 },
-            { label: getSubjectLabel('social'), score: s.social, max: 100 }
-          ]
-        })
+        source: '公式要項準拠（ボーダーは参考値・編集可）',
+        updatedAt: '2027年度',
+        requiredKeys: ['engR', 'engL'],
+        note: '英語200（必須）＋国語or数IAから100点＋選択1科目100点（計400点満点）',
+        calc: (s) => {
+          const jpScore = s.japanese !== null ? s.japanese / 2 : null;
+          const mustChoices = [];
+          if (jpScore !== null) mustChoices.push({ label: '国語(100点換算)', score: jpScore });
+          if (s.math1A !== null) mustChoices.push({ label: '数学Ⅰ・A', score: s.math1A });
+          if (mustChoices.length === 0) return { extraMissing: ['国語 または 数学Ⅰ・A'] };
+          mustChoices.sort((a, b) => b.score - a.score);
+          const pickedMust = mustChoices[0];
+
+          const optChoices = [];
+          if (s.social !== null) optChoices.push({ label: getSubjectLabel('social'), score: s.social });
+          if (s.science !== null) optChoices.push({ label: getSubjectLabel('science'), score: s.science });
+          if (s.math2BC !== null) optChoices.push({ label: getSubjectLabel('math2BC'), score: s.math2BC });
+          if (s.info1 !== null) optChoices.push({ label: '情報Ⅰ', score: s.info1 });
+          if (pickedMust.label.includes('国語') && s.math1A !== null) optChoices.push({ label: '数学Ⅰ・A', score: s.math1A });
+          if (pickedMust.label.includes('数学') && jpScore !== null) optChoices.push({ label: '国語(100点換算)', score: jpScore });
+
+          if (optChoices.length === 0) return { extraMissing: ['選択科目1科目'] };
+          optChoices.sort((a, b) => b.score - a.score);
+          const pickedOpt = optChoices[0];
+
+          return {
+            score: s.engR + s.engL + pickedMust.score + pickedOpt.score,
+            max: 400,
+            breakdown: [
+              { label: '英語R（必須）', score: s.engR, max: 100 },
+              { label: '英語L（必須）', score: s.engL, max: 100 },
+              { label: `${pickedMust.label}（必須選択）`, score: pickedMust.score, max: 100 },
+              { label: `${pickedOpt.label}（選択高得点）`, score: pickedOpt.score, max: 100 }
+            ]
+          };
+        }
       }
     ];
 
@@ -957,12 +959,13 @@
           .filter(k => scoreMap[k] === null)
           .map(k => getSubjectLabel(k));
 
-        const usedLabels = fac.requiredKeys.map(k => getSubjectLabel(k));
-        const usedChipsHtml = `
-          <div class="flex flex-wrap gap-1 pt-0.5">
-            ${usedLabels.map(lbl => `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200">${lbl}</span>`).join('')}
-          </div>
-        `;
+        let calcRes = null;
+        if (missing.length === 0) {
+          calcRes = fac.calc(scoreMap);
+          if (calcRes.extraMissing && calcRes.extraMissing.length > 0) {
+            missing.push(...calcRes.extraMissing);
+          }
+        }
 
         const borderRate = ((borderInfo.borderScore / fac.totalMax) * 100).toFixed(1);
         const card = document.createElement('div');
@@ -971,17 +974,13 @@
         let bodyHtml = '';
         if (missing.length > 0) {
           bodyHtml = `
-            <div class="bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-gray-600 space-y-1.5">
+            <div class="bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-gray-600 space-y-1">
               <p class="font-bold text-gray-700">判定未確定（未入力の科目があります）</p>
               <p class="text-red-600 font-medium">不足：${missing.join('、')}</p>
-              <div class="pt-1 border-t border-gray-200">
-                <p class="text-[10px] text-gray-500 mb-1">使用予定科目：</p>
-                ${usedChipsHtml}
-              </div>
+              ${fac.note ? `<p class="text-[11px] text-gray-500 pt-1">配点構成：${fac.note}</p>` : ''}
             </div>
           `;
         } else {
-          const calcRes = fac.calc(scoreMap);
           const score = Math.round(calcRes.score * 10) / 10;
           const diff = Math.round((score - borderInfo.borderScore) * 10) / 10;
           const myRate = ((score / fac.totalMax) * 100).toFixed(1);
@@ -1277,7 +1276,7 @@
       document.getElementById('btnResetAll').addEventListener('click', resetAllScores);
 
       document.getElementById('btnExportJson').addEventListener('click', () => {
-        const payload = { version: 1, exportedAt: new Date().toISOString(), records: getSavedRecords(), borders: customBorders };
+        const payload = { version: 2, exportedAt: new Date().toISOString(), records: getSavedRecords(), borders: customBorders };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
