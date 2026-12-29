@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>早稲田大学 共通テスト利用 得点計算</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans JP / Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            waseda: {
+              DEFAULT: '#8E1728',
+              dark: '#6D111E',
+              light: '#B02A3D',
+              soft: '#FBF3F4',
+              border: '#E8CDD1'
+            }
+          },
+          fontFamily: {
+            sans: ['"Noto Sans JP"', '"Inter"', 'sans-serif'],
+            num: ['"Inter"', '"Noto Sans JP"', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #F4F5F7;
+      color: #1F2937;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Safariのnumber入力スピンボタン非表示 */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+    /* スムーズなスクロールと固定ヘッダー調整 */
+    html {
+      scroll-behavior: smooth;
+    }
+    .tab-active {
+      color: #8E1728;
+      border-bottom: 3px solid #8E1728;
+      font-weight: 700;
+    }
+    .score-input:focus {
+      outline: none;
+      border-color: #8E1728;
+      box-shadow: 0 0 0 3px rgba(142, 23, 40, 0.15);
+    }
+    /* モーダルアニメーション */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-24">
+
+  <!-- ヘッダー -->
+  <header class="bg-waseda text-white sticky top-0 z-40 shadow-md">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0 border border-white/25 font-bold text-sm tracking-tighter">
+          W
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-base font-bold leading-tight truncate">早稲田大学 共通テスト利用</h1>
+          <p class="text-[11px] text-white/80 leading-tight">得点計算・ボーダー比較ツール</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btnQuickSave" class="bg-white text-waseda hover:bg-waseda-soft text-xs font-bold px-3 py-2 rounded-lg shadow-sm transition active:scale-95">
+          保存
+        </button>
+      </div>
+    </div>
+
+    <!-- クイックタブ（スマホで迷わない） -->
+    <nav class="bg-white text-gray-600 border-b border-gray-200">
+      <div class="max-w-3xl mx-auto grid grid-cols-3 text-xs sm:text-sm">
+        <button data-tab="input" class="tab-btn py-2.5 text-center transition tab-active">
+          得点入力
+        </button>
+        <button data-tab="result" class="tab-btn py-2.5 text-center transition">
+          判定・ボーダー
+        </button>
+        <button data-tab="saved" class="tab-btn py-2.5 text-center transition relative">
+          保存履歴 <span id="savedCountBadge" class="ml-0.5 inline-block bg-gray-200 text-gray-700 text-[10px] px-1.5 py-0.2 rounded-full">0</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- 通知トースト -->
+  <div id="toast" class="fixed top-28 left-1/2 -translate-x-1/2 z-50 bg-gray-900/95 text-white text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 max-w-[90vw] text-center">
+    通知メッセージ
+  </div>
+
+  <main class="max-w-3xl mx-auto px-3 sm:px-4 pt-4 space-y-4">
+
+    <!-- 常時表示サマリーバー（素点合計・得点率） -->
+    <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-3.5 sm:p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p class="text-[11px] font-medium text-gray-500">現在の試験 / 課程</p>
+          <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+            <span id="summaryExamTitle" class="text-sm font-bold text-gray-800">2027年本試</span>
+            <span id="summaryCurriculumBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-waseda-soft text-waseda border border-waseda-border">新課程</span>
+          </div>
+        </div>
+        <div class="text-right ml-auto">
+          <p class="text-[11px] font-medium text-gray-500">素点合計（入力済み科目）</p>
+          <div class="flex items-baseline justify-end gap-1.5">
+            <span id="summaryRawTotal" class="font-num text-xl sm:text-2xl font-bold text-waseda">--</span>
+            <span class="text-xs text-gray-500 font-num">/ <span id="summaryRawMax">0</span>点</span>
+            <span id="summaryRawRate" class="ml-1 text-xs font-bold bg-gray-100 text-gray-700 px-2 py-0.5 rounded-md font-num">(--%)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== タブ1: 得点入力 ==================== -->
+    <div id="panel-input" class="tab-panel space-y-4">
+
+      <!-- 1. 試験タイトル・課程設定カード -->
+      <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 space-y-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-gray-800 flex items-center gap-2">
+            <span class="w-1.5 h-4 bg-waseda rounded-full inline-block"></span>
+            試験タイトル・課程設定
+          </h2>
+          <button id="btnResetAll" class="text-xs text-gray-500 hover:text-waseda underline underline-offset-2 py-1 px-1">
+            未入力にリセット
+          </button>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label for="examTitleSelect" class="block text-xs font-medium text-gray-600 mb-1">試験タイトル</label>
+            <select id="examTitleSelect" class="w-full h-11 rounded-xl border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 focus:outline-none focus:border-waseda focus:ring-2 focus:ring-waseda/15">
+              <option value="2027年本試" selected>2027年本試</option>
+              <option value="2027年追試">2027年追試</option>
+              <option value="2026年本試">2026年本試</option>
+              <option value="2026年追試">2026年追試</option>
+              <option value="2025年本試">2025年本試</option>
+              <option value="2025年追試">2025年追試</option>
+              <option value="2024年本試">2024年本試</option>
+              <option value="2024年追試">2024年追試</option>
+              <option value="2023年本試">2023年本試</option>
+              <option value="2023年追試">2023年追試</option>
+              <option value="2022年本試">2022年本試</option>
+              <option value="2022年追試">2022年追試</option>
+              <option value="2021年本試">2021年本試</option>
+              <option value="2021年追試">2021年追試</option>
+              <option value="緑パック">緑パック</option>
+              <option value="青パック">青パック</option>
+              <option value="桃パック">桃パック</option>
+              <option value="自由入力">自由入力</option>
+            </select>
+          </div>
+
+          <!-- 自由入力フィールド（選択時のみ表示） -->
+          <div id="customExamTitleWrap" class="hidden">
+            <label for="customExamTitleInput" class="block text-xs font-medium text-gray-600 mb-1">自由入力の試験名</label>
+            <input type="text" id="customExamTitleInput" placeholder="例：第2回全統共通テスト模試" class="w-full h-11 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-800 focus:outline-none focus:border-waseda focus:ring-2 focus:ring-waseda/15">
+          </div>
+
+          <!-- 課程設定（自動判定表示 / パック・自由入力時は手動選択可） -->
+          <div class="pt-1">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-medium text-gray-600">適用課程（地歴・公民等の選択肢に連動）</span>
+              <span id="curriculumAutoNote" class="text-[11px] text-gray-400">年度により自動設定</span>
+            </div>
+            <div id="curriculumSelector" class="grid grid-cols-2 gap-2">
+              <button type="button" data-curriculum="new" class="curr-btn h-10 rounded-xl border text-xs sm:text-sm font-bold transition">
+                新課程（2025〜）
+              </button>
+              <button type="button" data-curriculum="old" class="curr-btn h-10 rounded-xl border text-xs sm:text-sm font-bold transition">
+                旧課程（〜2024）
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. 主要科目 得点入力カード -->
+      <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 space-y-3">
+        <h2 class="text-sm font-bold text-gray-800 flex items-center gap-2">
+          <span class="w-1.5 h-4 bg-waseda rounded-full inline-block"></span>
+          基本科目（英語・数学・国語・情報）
+        </h2>
+        <p class="text-[11px] text-gray-500">※空欄は「未入力」として扱い、勝手に0点計算しません。「0」と入力すると0点として計算します。</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="basicSubjectsContainer">
+          <!-- JSで生成 -->
+        </div>
+      </section>
+
+      <!-- 3. 理科（独立カード） -->
+      <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 space-y-3.5">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <h2 class="text-sm font-bold text-gray-800 flex items-center gap-2">
+            <span class="w-1.5 h-4 bg-waseda rounded-full inline-block"></span>
+            理科（100点満点）
+          </h2>
+          <span id="scienceStatusBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">未入力</span>
+        </div>
+
+        <!-- 受験方式切替 -->
+        <div class="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-xl">
+          <button type="button" id="btnSciBasic" class="py-2 rounded-lg text-xs sm:text-sm font-bold transition bg-white text-waseda shadow-sm">
+            基礎2科目（各50点）
+          </button>
+          <button type="button" id="btnSciAdv" class="py-2 rounded-lg text-xs sm:text-sm font-bold transition text-gray-600">
+            専門科目（100点）
+          </button>
+        </div>
+
+        <!-- A. 基礎2科目 -->
+        <div id="scienceBasicArea" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- 1科目目 -->
+            <div class="p-3 rounded-xl border border-gray-200 bg-gray-50/70 space-y-2">
+              <div class="flex items-center justify-between">
+                <label for="sciBasic1Select" class="text-xs font-bold text-gray-700">基礎科目 ①</label>
+                <span id="badge-sciBasic1" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-200 text-gray-500">未入力</span>
+              </div>
+              <select id="sciBasic1Select" class="w-full h-10 rounded-lg border border-gray-300 bg-white px-2.5 text-sm text-gray-800 focus:outline-none focus:border-waseda">
+                <option value="物理基礎">物理基礎</option>
+                <option value="化学基礎">化学基礎</option>
+                <option value="生物基礎">生物基礎</option>
+                <option value="地学基礎">地学基礎</option>
+              </select>
+              <div class="relative flex items-center">
+                <input type="number" id="score-sciBasic1" inputmode="numeric" min="0" max="50" placeholder="未入力" class="score-input w-full h-11 rounded-lg border border-gray-300 bg-white pl-3 pr-14 text-base font-num font-bold text-gray-900">
+                <span class="absolute right-3 text-xs text-gray-500 font-num pointer-events-none">/ 50点</span>
+              </div>
+            </div>
+
+            <!-- 2科目目 -->
+            <div class="p-3 rounded-xl border border-gray-200 bg-gray-50/70 space-y-2">
+              <div class="flex items-center justify-between">
+                <label for="sciBasic2Select" class="text-xs font-bold text-gray-700">基礎科目 ②</label>
+                <span id="badge-sciBasic2" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-200 text-gray-500">未入力</span>
+              </div>
+              <select id="sciBasic2Select" class="w-full h-10 rounded-lg border border-gray-300 bg-white px-2.5 text-sm text-gray-800 focus:outline-none focus:border-waseda">
+                <option value="物理基礎">物理基礎</option>
+                <option value="化学基礎" selected>化学基礎</option>
+                <option value="生物基礎">生物基礎</option>
+                <option value="地学基礎">地学基礎</option>
+              </select>
+              <div class="relative flex items-center">
+                <input type="number" id="score-sciBasic2" inputmode="numeric" min="0" max="50" placeholder="未入力" class="score-input w-full h-11 rounded-lg border border-gray-300 bg-white pl-3 pr-14 text-base font-num font-bold text-gray-900">
+                <span class="absolute right-3 text-xs text-gray-500 font-num pointer-events-none">/ 50点</span>
+              </div>
+            </div>
+          </div>
+          <p id="sciDupWarning" class="hidden text-xs text-red-600 font-bold">※同じ基礎科目は選択できません。別の科目を選択してください。</p>
+        </div>
+
+        <!-- B. 専門科目 -->
+        <div id="scienceAdvArea" class="hidden space-y-3">
+          <div class="p-3 rounded-xl border border-gray-200 bg-gray-50/70 space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="sciAdvSelect" class="text-xs font-bold text-gray-700">理科 専門科目</label>
+              <span id="badge-sciAdv" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-200 text-gray-500">未入力</span>
+            </div>
+            <select id="sciAdvSelect" class="w-full h-10 rounded-lg border border-gray-300 bg-white px-2.5 text-sm text-gray-800 focus:outline-none focus:border-waseda">
+              <option value="物理">物理</option>
+              <option value="化学">化学</option>
+              <option value="生物">生物</option>
+              <option value="地学">地学</option>
+            </select>
+            <div class="relative flex items-center">
+              <input type="number" id="score-sciAdv" inputmode="numeric" min="0" max="100" placeholder="未入力" class="score-input w-full h-11 rounded-lg border border-gray-300 bg-white pl-3 pr-16 text-base font-num font-bold text-gray-900">
+              <span class="absolute right-3 text-xs text-gray-500 font-num pointer-events-none">/ 100点</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. 地歴・公民（独立カード） -->
+      <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 space-y-3">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <h2 class="text-sm font-bold text-gray-800 flex items-center gap-2">
+            <span class="w-1.5 h-4 bg-waseda rounded-full inline-block"></span>
+            地歴・公民（100点満点）
+          </h2>
+          <span id="socialCurrTag" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-waseda-soft text-waseda border border-waseda-border">新課程科目</span>
+        </div>
+
+        <div class="p-3 rounded-xl border border-gray-200 bg-gray-50/70 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label for="socialSelect" class="text-xs font-bold text-gray-700">選択科目</label>
+            <span id="badge-social" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-200 text-gray-500">未入力</span>
+          </div>
+          <select id="socialSelect" class="w-full h-10 rounded-lg border border-gray-300 bg-white px-2.5 text-sm text-gray-800 focus:outline-none focus:border-waseda">
+            <!-- JSで課程に応じて動的生成 -->
+          </select>
+          <div class="relative flex items-center">
+            <input type="number" id="score-social" inputmode="numeric" min="0" max="100" placeholder="未入力" class="score-input w-full h-11 rounded-lg border border-gray-300 bg-white pl-3 pr-16 text-base font-num font-bold text-gray-900">
+            <span class="absolute right-3 text-xs text-gray-500 font-num pointer-events-none">/ 100点</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 次へボタン -->
+      <div class="pt-1">
+        <button type="button" id="btnGoToResult" class="w-full h-12 rounded-xl bg-waseda hover:bg-waseda-dark text-white font-bold text-sm shadow-sm transition active:scale-[0.99]">
+          学部別の換算得点・ボーダー判定を見る →
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== タブ2: 判定・ボーダー ==================== -->
+    <div id="panel-result" class="tab-panel hidden space-y-4">
+
+      <!-- 注意書き・情報区分カード -->
+      <section class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-900 space-y-1">
+        <p class="font-bold flex items-center gap-1.5">
+          <span>⚠️</span> ボーダー情報・配点に関する重要なお知らせ
+        </p>
+        <p class="leading-relaxed">
+          表示中の配点・ボーダーは<strong>予備校予想等を参考にしたサンプル値（参考値・要確認）</strong>です。公式募集要項の確定値ではありません。出願前に必ず<strong>早稲田大学公式の2027年度募集要項</strong>および各予備校の最新データをご確認ください。各学部カードの「ボーダー編集」から最新の数値に書き換えることができます。
+        </p>
+      </section>
+
+      <!-- 学部別比較リスト -->
+      <section class="space-y-3" id="facultyResultsContainer">
+        <!-- JSで動的生成 -->
+      </section>
+    </div>
+
+    <!-- ==================== タブ3: 保存履歴・JSON ==================== -->
+    <div id="panel-saved" class="tab-panel hidden space-y-4">
+
+      <!-- 保存アクション -->
+      <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 space-y-3">
+        <h2 class="text-sm font-bold text-gray-800 flex items-center gap-2">
+          <span class="w-1.5 h-4 bg-waseda rounded-full inline-block"></span>
+          現在の入力を保存
+        </h2>
+        <p class="text-xs text-gray-500">試験タイトル・課程・科目選択・全得点をブラウザ（localStorage）に保存します。</p>
+        <button id="btnSaveFromTab" class="w-full h-11 rounded-xl bg-waseda hover:bg-waseda-dark text-white font-bold text-sm shadow-sm transition active:scale-[0.99]">
+          現在の結果を一覧に保存する
+        </button>
+      </section>
+
+      <!-- 保存一覧 -->
+      <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-gray-800 flex items-center gap-2">
+            <span class="w-1.5 h-4 bg-waseda rounded-full inline-block"></span>
+            保存した結果一覧
+          </h2>
+          <span id="savedTotalLabel" class="text-xs text-gray-500">0件</span>
+        </div>
+        <div id="savedListContainer" class="space-y-2.5">
+          <!-- JSで動的生成 -->
+        </div>
+      </section>
+
+      <!-- JSONエクスポート・インポート -->
+      <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 space-y-3">
+        <h2 class="text-sm font-bold text-gray-800 flex items-center gap-2">
+          <span class="w-1.5 h-4 bg-waseda rounded-full inline-block"></span>
+          データのバックアップ（JSON）
+        </h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button id="btnExportJson" class="h-10 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-xs font-bold text-gray-700 transition">
+            JSONをエクスポート（保存）
+          </button>
+          <label class="h-10 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-xs font-bold text-gray-700 transition flex items-center justify-center cursor-pointer">
+            JSONをインポート（読込）
+            <input type="file" id="inputImportJson" accept=".json,application/json" class="hidden">
+          </label>
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <!-- ボーダー編集モーダル -->
+  <div id="borderModal" class="fixed inset-0 z-50 bg-black/50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl animate-fade-in">
+      <div class="flex items-center justify-between">
+        <h3 id="modalTitle" class="text-base font-bold text-gray-900">ボーダー編集</h3>
+        <button id="btnCloseModal" class="w-8 h-8 rounded-full hover:bg-gray-100 text-gray-500 text-lg leading-none">×</button>
+      </div>
+      <div class="space-y-3 text-sm">
+        <div>
+          <label for="modalBorderScore" class="block text-xs font-medium text-gray-600 mb-1">ボーダー得点（満点: <span id="modalMaxScore">0</span>点）</label>
+          <input type="number" id="modalBorderScore" step="0.1" min="0" class="w-full h-11 rounded-xl border border-gray-300 px-3 font-num font-bold text-gray-900 focus:outline-none focus:border-waseda">
+        </div>
+        <div>
+          <label for="modalSource" class="block text-xs font-medium text-gray-600 mb-1">出典・区分</label>
+          <input type="text" id="modalSource" placeholder="例：河合塾予想 / 自己設定" class="w-full h-10 rounded-xl border border-gray-300 px-3 text-gray-800 focus:outline-none focus:border-waseda">
+        </div>
+        <div>
+          <label for="modalUpdatedAt" class="block text-xs font-medium text-gray-600 mb-1">対象年度・更新日</label>
+          <input type="text" id="modalUpdatedAt" placeholder="例：2027年度 / 2026-12-29" class="w-full h-10 rounded-xl border border-gray-300 px-3 text-gray-800 focus:outline-none focus:border-waseda">
+        </div>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button id="btnResetSingleBorder" class="flex-1 h-10 rounded-xl border border-gray-300 text-xs font-bold text-gray-600 hover:bg-gray-50">
+          初期値に戻す
+        </button>
+        <button id="btnSaveBorderModal" class="flex-1 h-10 rounded-xl bg-waseda text-white text-xs font-bold hover:bg-waseda-dark">
+          保存して反映
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- スマホ下部固定ナビ -->
+  <footer class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-30 shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
+    <div class="max-w-3xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+      <div class="text-xs min-w-0">
+        <span class="text-gray-500">入力済み:</span>
+        <span id="footerEnteredCount" class="font-bold text-gray-800 ml-1">0</span>
+        <span class="text-gray-500">項目</span>
+      </div>
+      <button type="button" id="btnFooterToggleTab" class="bg-waseda text-white text-xs font-bold px-4 py-2 rounded-lg shadow-sm active:scale-95 transition">
+        判定・ボーダーを見る
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. 定数・マスターデータ定義
+    // =========================================================================
+    const STORAGE_KEY_RECORDS = 'waseda_kyotsu_records_v1';
+    const STORAGE_KEY_BORDERS = 'waseda_kyotsu_borders_v1';
+
+    // 基本科目定義（id, label, oldLabel, max, isNewOnly）
+    const BASIC_SUBJECTS = [
+      { id: 'engR', label: '英語リーディング', max: 100 },
+      { id: 'engL', label: '英語リスニング', max: 100 },
+      { id: 'math1A', label: '数学Ⅰ・A', max: 100 },
+      { id: 'math2BC', label: '数学Ⅱ・B・C', oldLabel: '数学Ⅱ・B', max: 100 },
+      { id: 'japanese', label: '国語', max: 200 },
+      { id: 'info1', label: '情報Ⅰ', max: 100, isNewOnly: true }
+    ];
+
+    // 地歴・公民 課程別選択肢
+    const SOCIAL_OPTIONS = {
+      new: [
+        '地理総合・地理探究',
+        '歴史総合・日本史探究',
+        '歴史総合・世界史探究',
+        '公共・倫理',
+        '公共・政治・経済',
+        '地理総合',
+        '歴史総合',
+        '公共',
+        '倫理',
+        '政治・経済'
+      ],
+      old: [
+        '日本史B',
+        '世界史B',
+        '地理B',
+        '倫理',
+        '政治・経済',
+        '倫理、政治・経済',
+        '現代社会'
+      ]
+    };
+
+    // 学部・学科データ（配点・ボーダーは参考サンプル値・ユーザー編集可能）
+    // 計算式は公式募集要項の確認を促しつつ、一般的な配点比率の例として実装
+    const DEFAULT_FACULTIES = [
+      {
+        id: 'seikei',
+        name: '政治経済学部（政治・経済・国際政経）',
+        method: '共通テスト利用（参考モデル）',
+        totalMax: 500,
+        borderScore: 430,
+        source: '参考サンプル値（要確認・編集可）',
+        updatedAt: '2027年度対象 / 初期設定',
+        requiredKeys: ['engR', 'engL', 'math1A', 'japanese', 'social'],
+        calc: (s) => {
+          // 例：英語200→100、数IA 100、国語200→100、地歴公民100、情報等なし（参考）
+          const eng = ((s.engR + s.engL) / 200) * 100;
+          const jp = (s.japanese / 200) * 100;
+          const m1 = s.math1A;
+          const soc = s.social;
+          return { score: eng + jp + m1 + soc + (s.math2BC ?? 0), max: 500, extraMissing: s.math2BC === null ? ['数学Ⅱ・B・C'] : [] };
+        }
+      },
+      {
+        id: 'law',
+        name: '法学部',
+        method: '共通テスト利用（参考モデル）',
+        totalMax: 600,
+        borderScore: 528,
+        source: '参考サンプル値（要確認・編集可）',
+        updatedAt: '2027年度対象 / 初期設定',
+        requiredKeys: ['engR', 'engL', 'japanese', 'social', 'science'],
+        calc: (s) => {
+          const eng = s.engR + s.engL;
+          const jp = s.japanese;
+          const soc = s.social;
+          const sci = s.science;
+          return { score: eng + jp + soc + sci, max: 600, extraMissing: [] };
+        }
+      },
+      {
+        id: 'commerce',
+        name: '商学部',
+        method: '共通テスト利用（参考モデル）',
+        totalMax: 600,
+        borderScore: 534,
+        source: '参考サンプル値（要確認・編集可）',
+        updatedAt: '2027年度対象 / 初期設定',
+        requiredKeys: ['engR', 'engL', 'japanese', 'math1A', 'math2BC'],
+        calc: (s) => {
+          return { score: s.engR + s.engL + s.japanese + s.math1A + s.math2BC, max: 600, extraMissing: [] };
+        }
+      },
+      {
+        id: 'lit',
+        name: '文学部・文化構想学部',
+        method: '共通テスト利用（参考モデル）',
+        totalMax: 500,
+        borderScore: 450,
+        source: '参考サンプル値（要確認・編集可）',
+        updatedAt: '2027年度対象 / 初期設定',
+        requiredKeys: ['engR', 'engL', 'japanese', 'social'],
+        calc: (s) => {
+          const eng = s.engR + s.engL;
+          const jp = s.japanese;
+          const soc = s.social;
+          return { score: eng + jp + soc, max: 500, extraMissing: [] };
+        }
+      },
+      {
+        id: 'soc',
+        name: '社会科学部',
+        method: '共通テスト利用（参考モデル）',
+        totalMax: 500,
+        borderScore: 435,
+        source: '参考サンプル値（要確認・編集可）',
+        updatedAt: '2027年度対象 / 初期設定',
+        requiredKeys: ['engR', 'engL', 'japanese', 'social'],
+        calc: (s) => {
+          return { score: s.engR + s.engL + s.japanese + s.social, max: 500, extraMissing: [] };
+        }
+      },
+      {
+        id: 'human',
+        name: '人間科学部',
+        method: '共通テスト利用（参考モデル）',
+        totalMax: 500,
+        borderScore: 415,
+        source: '参考サンプル値（要確認・編集可）',
+        updatedAt: '2027年度対象 / 初期設定',
+        requiredKeys: ['engR', 'engL', 'japanese', 'math1A'],
+        calc: (s) => {
+          const eng = ((s.engR + s.engL) / 200) * 200;
+          return { score: eng + s.japanese + s.math1A, max: 500, extraMissing: [] };
+        }
+      },
+      {
+        id: 'sport',
+        name: 'スポーツ科学部',
+        method: '共通テスト利用（参考モデル）',
+        totalMax: 400,
+        borderScore: 312,
+        source: '参考サンプル値（要確認・編集可）',
+        updatedAt: '2027年度対象 / 初期設定',
+        requiredKeys: ['engR', 'engL', 'japanese'],
+        calc: (s) => {
+          return { score: s.engR + s.engL + s.japanese, max: 400, extraMissing: [] };
+        }
+      },
+      {
+        id: 'edu',
+        name: '教育学部',
+        method: '共通テスト利用（参考モデル）',
+        totalMax: 500,
+        borderScore: 425,
+        source: '参考サンプル値（要確認・編集可）',
+        updatedAt: '2027年度対象 / 初期設定',
+        requiredKeys: ['engR', 'engL', 'japanese', 'social'],
+        calc: (s) => {
+          return { score: s.engR + s.engL + s.japanese + s.social, max: 500, extraMissing: [] };
+        }
+      }
+    ];
+
+    const KEY_LABELS = {
+      engR: '英語R',
+      engL: '英語L',
+      math1A: '数学Ⅰ・A',
+      math2BC: '数学Ⅱ・B・C',
+      japanese: '国語',
+      info1: '情報Ⅰ',
+      science: '理科',
+      social: '地歴・公民'
+    };
+
+    // =========================================================================
+    // 2. アプリケーション状態（初期値はすべて null = 未入力）
+    // =========================================================================
+    let state = {
+      examTitle: '2027年本試',
+      customExamTitle: '',
+      curriculum: 'new', // 'new' | 'old'
+      scienceMode: 'basic', // 'basic' | 'adv'
+      sciBasic1Subject: '物理基礎',
+      sciBasic2Subject: '化学基礎',
+      sciAdvSubject: '物理',
+      socialSubject: SOCIAL_OPTIONS.new[0],
+      scores: {
+        engR: null,
+        engL: null,
+        math1A: null,
+        math2BC: null,
+        japanese: null,
+        info1: null,
+        sciBasic1: null,
+        sciBasic2: null,
+        sciAdv: null,
+        social: null
+      }
+    };
+
+    let customBorders = {};
+    let currentTab = 'input';
+    let editingFacultyId = null;
+
+    // =========================================================================
+    // 3. ユーティリティ関数
+    // =========================================================================
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        el.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    function parseScoreInput(rawValue, max) {
+      if (rawValue === '' || rawValue === null || rawValue === undefined) return null;
+      const num = Number(rawValue);
+      if (Number.isNaN(num)) return null;
+      if (num < 0) return 0;
+      if (num > max) return max;
+      return num;
+    }
+
+    function getDisplayExamTitle() {
+      if (state.examTitle === '自由入力') {
+        return state.customExamTitle.trim() || '自由入力（名称未設定）';
+      }
+      return state.examTitle;
+    }
+
+    function isAutoCurriculumExam(title) {
+      return /^202[1-7]年/.test(title);
+    }
+
+    function detectCurriculumFromTitle(title) {
+      if (/^202[1-4]年/.test(title)) return 'old';
+      if (/^202[5-7]年/.test(title)) return 'new';
+      return null; // 手動選択
+    }
+
+    function loadCustomBorders() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_BORDERS);
+        customBorders = raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        customBorders = {};
+      }
+    }
+
+    function saveCustomBorders() {
+      try {
+        localStorage.setItem(STORAGE_KEY_BORDERS, JSON.stringify(customBorders));
+      } catch (e) {
+        showToast('ボーダー設定の保存に失敗しました');
+      }
+    }
+
+    function getBorderInfo(faculty) {
+      const override = customBorders[faculty.id];
+      return {
+        borderScore: override?.borderScore ?? faculty.borderScore,
+        source: override?.source ?? faculty.source,
+        updatedAt: override?.updatedAt ?? faculty.updatedAt
+      };
+    }
+
+    // 理科の合算スコア取得（未入力の場合は null）
+    function getScienceScore() {
+      if (state.scienceMode === 'basic') {
+        if (state.sciBasic1Subject === state.sciBasic2Subject) return null;
+        if (state.scores.sciBasic1 === null || state.scores.sciBasic2 === null) return null;
+        return state.scores.sciBasic1 + state.scores.sciBasic2;
+      } else {
+        return state.scores.sciAdv;
+      }
+    }
+
+    // 計算用スコアマップ
+    function getCalcScoreMap() {
+      return {
+        engR: state.scores.engR,
+        engL: state.scores.engL,
+        math1A: state.scores.math1A,
+        math2BC: state.scores.math2BC,
+        japanese: state.scores.japanese,
+        info1: state.scores.info1,
+        science: getScienceScore(),
+        social: state.scores.social
+      };
+    }
+
+    // =========================================================================
+    // 4. UIレンダリング
+    // =========================================================================
+    function renderBasicSubjects() {
+      const container = document.getElementById('basicSubjectsContainer');
+      container.innerHTML = '';
+
+      BASIC_SUBJECTS.forEach(sub => {
+        const label = (state.curriculum === 'old' && sub.oldLabel) ? sub.oldLabel : sub.label;
+        const val = state.scores[sub.id];
+        const isOldInfoNote = state.curriculum === 'old' && sub.isNewOnly;
+
+        const card = document.createElement('div');
+        card.className = 'p-3 rounded-xl border border-gray-200 bg-gray-50/70 space-y-2';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <label for="score-${sub.id}" class="text-xs font-bold text-gray-800 truncate">${label}</label>
+            <span id="badge-${sub.id}" class="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+              val === null ? 'bg-gray-200 text-gray-500' : (val === 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800')
+            }">${val === null ? '未入力' : (val === 0 ? '0点' : '入力済')}</span>
+          </div>
+          ${isOldInfoNote ? '<p class="text-[10px] text-amber-700 leading-tight">※旧課程では原則対象外（参考入力可）</p>' : ''}
+          <div class="relative flex items-center">
+            <input
+              type="number"
+              id="score-${sub.id}"
+              inputmode="numeric"
+              min="0"
+              max="${sub.max}"
+              placeholder="未入力"
+              value="${val === null ? '' : val}"
+              class="score-input w-full h-11 rounded-lg border border-gray-300 bg-white pl-3 pr-16 text-base font-num font-bold text-gray-900"
+            >
+            <span class="absolute right-3 text-xs text-gray-500 font-num pointer-events-none">/ ${sub.max}点</span>
+          </div>
+        `;
+        container.appendChild(card);
+
+        const inputEl = card.querySelector(`#score-${sub.id}`);
+        inputEl.addEventListener('input', () => {
+          const parsed = parseScoreInput(inputEl.value, sub.max);
+          state.scores[sub.id] = parsed;
+          if (parsed !== null && Number(inputEl.value) > sub.max) {
+            inputEl.value = sub.max;
+          }
+          updateBadge(`badge-${sub.id}`, parsed);
+          updateAllCalculations();
+        });
+      });
+    }
+
+    function updateBadge(badgeId, value) {
+      const el = document.getElementById(badgeId);
+      if (!el) return;
+      if (value === null) {
+        el.textContent = '未入力';
+        el.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 bg-gray-200 text-gray-500';
+      } else if (value === 0) {
+        el.textContent = '0点';
+        el.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 bg-amber-100 text-amber-800';
+      } else {
+        el.textContent = '入力済';
+        el.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 bg-emerald-100 text-emerald-800';
+      }
+    }
+
+    function renderCurriculumUI() {
+      const isAuto = isAutoCurriculumExam(state.examTitle);
+      const noteEl = document.getElementById('curriculumAutoNote');
+      noteEl.textContent = isAuto ? '年度により自動設定' : '手動で切替可能';
+
+      document.querySelectorAll('.curr-btn').forEach(btn => {
+        const isSelected = btn.dataset.curriculum === state.curriculum;
+        if (isSelected) {
+          btn.className = 'curr-btn h-10 rounded-xl border text-xs sm:text-sm font-bold transition bg-waseda text-white border-waseda shadow-sm';
+        } else {
+          btn.className = 'curr-btn h-10 rounded-xl border text-xs sm:text-sm font-bold transition bg-white text-gray-600 border-gray-300';
+        }
+        btn.disabled = isAuto;
+        btn.classList.toggle('opacity-60', isAuto && !isSelected);
+        btn.classList.toggle('cursor-not-allowed', isAuto);
+      });
+
+      document.getElementById('summaryCurriculumBadge').textContent = state.curriculum === 'new' ? '新課程' : '旧課程';
+      document.getElementById('socialCurrTag').textContent = state.curriculum === 'new' ? '新課程科目' : '旧課程科目';
+    }
+
+    function renderSocialOptions() {
+      const select = document.getElementById('socialSelect');
+      const options = SOCIAL_OPTIONS[state.curriculum];
+      select.innerHTML = '';
+      options.forEach(opt => {
+        const o = document.createElement('option');
+        o.value = opt;
+        o.textContent = opt;
+        select.appendChild(o);
+      });
+      if (options.includes(state.socialSubject)) {
+        select.value = state.socialSubject;
+      } else {
+        state.socialSubject = options[0];
+        select.value = options[0];
+      }
+    }
+
+    function renderScienceUI() {
+      const isBasic = state.scienceMode === 'basic';
+      document.getElementById('scienceBasicArea').classList.toggle('hidden', !isBasic);
+      document.getElementById('scienceAdvArea').classList.toggle('hidden', isBasic);
+
+      document.getElementById('btnSciBasic').className = isBasic
+        ? 'py-2 rounded-lg text-xs sm:text-sm font-bold transition bg-white text-waseda shadow-sm'
+        : 'py-2 rounded-lg text-xs sm:text-sm font-bold transition text-gray-600';
+      document.getElementById('btnSciAdv').className = !isBasic
+        ? 'py-2 rounded-lg text-xs sm:text-sm font-bold transition bg-white text-waseda shadow-sm'
+        : 'py-2 rounded-lg text-xs sm:text-sm font-bold transition text-gray-600';
+
+      document.getElementById('sciBasic1Select').value = state.sciBasic1Subject;
+      document.getElementById('sciBasic2Select').value = state.sciBasic2Subject;
+      document.getElementById('sciAdvSelect').value = state.sciAdvSubject;
+
+      const isDup = isBasic && state.sciBasic1Subject === state.sciBasic2Subject;
+      document.getElementById('sciDupWarning').classList.toggle('hidden', !isDup);
+
+      document.getElementById('score-sciBasic1').value = state.scores.sciBasic1 === null ? '' : state.scores.sciBasic1;
+      document.getElementById('score-sciBasic2').value = state.scores.sciBasic2 === null ? '' : state.scores.sciBasic2;
+      document.getElementById('score-sciAdv').value = state.scores.sciAdv === null ? '' : state.scores.sciAdv;
+
+      updateBadge('badge-sciBasic1', state.scores.sciBasic1);
+      updateBadge('badge-sciBasic2', state.scores.sciBasic2);
+      updateBadge('badge-sciAdv', state.scores.sciAdv);
+
+      const sciTotal = getScienceScore();
+      const statusBadge = document.getElementById('scienceStatusBadge');
+      if (isDup) {
+        statusBadge.textContent = '科目重複エラー';
+        statusBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700';
+      } else if (sciTotal === null) {
+        statusBadge.textContent = '未入力あり';
+        statusBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500';
+      } else {
+        statusBadge.textContent = `合計 ${sciTotal} / 100点`;
+        statusBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-num';
+      }
+    }
+
+    function updateAllCalculations() {
+      document.getElementById('summaryExamTitle').textContent = getDisplayExamTitle();
+
+      // 素点合計（入力済み科目のみ）
+      let rawTotal = 0;
+      let rawMax = 0;
+      let enteredCount = 0;
+
+      BASIC_SUBJECTS.forEach(sub => {
+        const v = state.scores[sub.id];
+        if (v !== null) {
+          rawTotal += v;
+          rawMax += sub.max;
+          enteredCount++;
+        }
+      });
+
+      const sciScore = getScienceScore();
+      if (sciScore !== null) {
+        rawTotal += sciScore;
+        rawMax += 100;
+        enteredCount++;
+      }
+
+      if (state.scores.social !== null) {
+        rawTotal += state.scores.social;
+        rawMax += 100;
+        enteredCount++;
+      }
+
+      document.getElementById('footerEnteredCount').textContent = enteredCount;
+
+      if (rawMax === 0) {
+        document.getElementById('summaryRawTotal').textContent = '--';
+        document.getElementById('summaryRawMax').textContent = '0';
+        document.getElementById('summaryRawRate').textContent = '(--%)';
+      } else {
+        const rate = ((rawTotal / rawMax) * 100).toFixed(1);
+        document.getElementById('summaryRawTotal').textContent = rawTotal;
+        document.getElementById('summaryRawMax').textContent = rawMax;
+        document.getElementById('summaryRawRate').textContent = `(${rate}%)`;
+      }
+
+      renderScienceUI();
+      renderFacultyResults();
+    }
+
+    function renderFacultyResults() {
+      const container = document.getElementById('facultyResultsContainer');
+      const scoreMap = getCalcScoreMap();
+      container.innerHTML = '';
+
+      DEFAULT_FACULTIES.forEach(fac => {
+        const borderInfo = getBorderInfo(fac);
+        const missing = fac.requiredKeys
+          .filter(k => scoreMap[k] === null)
+          .map(k => (state.curriculum === 'old' && k === 'math2BC' ? '数学Ⅱ・B' : KEY_LABELS[k]));
+
+        let calcRes = null;
+        if (missing.length === 0) {
+          calcRes = fac.calc(scoreMap);
+          if (calcRes.extraMissing && calcRes.extraMissing.length > 0) {
+            missing.push(...calcRes.extraMissing);
+          }
+        }
+
+        const borderRate = ((borderInfo.borderScore / fac.totalMax) * 100).toFixed(1);
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl shadow-sm border border-gray-200 p-4 space-y-3';
+
+        let bodyHtml = '';
+        if (missing.length > 0) {
+          bodyHtml = `
+            <div class="bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-gray-600 space-y-1">
+              <p class="font-bold text-gray-700">判定未確定（未入力の科目があります）</p>
+              <p class="text-red-600">不足：${missing.join('、')}</p>
+            </div>
+          `;
+        } else {
+          const score = Math.round(calcRes.score * 10) / 10;
+          const diff = Math.round((score - borderInfo.borderScore) * 10) / 10;
+          const myRate = ((score / fac.totalMax) * 100).toFixed(1);
+          const diffClass = diff >= 0 ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-red-700 bg-red-50 border-red-200';
+          const diffSign = diff >= 0 ? '+' : '';
+
+          bodyHtml = `
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="bg-gray-50 rounded-xl p-2.5 border border-gray-200">
+                <p class="text-[10px] text-gray-500 font-medium">あなたの換算</p>
+                <p class="font-num text-base sm:text-lg font-bold text-waseda">${score}</p>
+                <p class="text-[10px] text-gray-500 font-num">${myRate}%</p>
+              </div>
+              <div class="bg-gray-50 rounded-xl p-2.5 border border-gray-200">
+                <p class="text-[10px] text-gray-500 font-medium">参考ボーダー</p>
+                <p class="font-num text-base sm:text-lg font-bold text-gray-800">${borderInfo.borderScore}</p>
+                <p class="text-[10px] text-gray-500 font-num">${borderRate}%</p>
+              </div>
+              <div class="rounded-xl p-2.5 border ${diffClass}">
+                <p class="text-[10px] font-medium opacity-80">ボーダー差</p>
+                <p class="font-num text-base sm:text-lg font-bold">${diffSign}${diff}</p>
+                <p class="text-[10px] font-bold">${diff >= 0 ? '到達' : '不足'}</p>
+              </div>
+            </div>
+          `;
+        }
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-gray-900 leading-snug">${fac.name}</h3>
+              <p class="text-[11px] text-gray-500 mt-0.5">${fac.method}（満点 ${fac.totalMax}点）</p>
+            </div>
+            <button data-edit-faculty="${fac.id}" class="shrink-0 text-[11px] font-bold text-waseda bg-waseda-soft border border-waseda-border px-2.5 py-1.5 rounded-lg hover:bg-waseda hover:text-white transition">
+              ボーダー編集
+            </button>
+          </div>
+          ${bodyHtml}
+          <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-gray-400 pt-1 border-t border-gray-100">
+            <span>出典: ${borderInfo.source}</span>
+            <span>更新: ${borderInfo.updatedAt}</span>
+          </div>
+        `;
+
+        card.querySelector(`[data-edit-faculty="${fac.id}"]`).addEventListener('click', () => openBorderModal(fac));
+        container.appendChild(card);
+      });
+    }
+
+    // =========================================================================
+    // 5. ボーダー編集モーダル
+    // =========================================================================
+    function openBorderModal(fac) {
+      editingFacultyId = fac.id;
+      const info = getBorderInfo(fac);
+      document.getElementById('modalTitle').textContent = fac.name;
+      document.getElementById('modalMaxScore').textContent = fac.totalMax;
+      document.getElementById('modalBorderScore').value = info.borderScore;
+      document.getElementById('modalSource').value = info.source;
+      document.getElementById('modalUpdatedAt').value = info.updatedAt;
+      const modal = document.getElementById('borderModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeBorderModal() {
+      const modal = document.getElementById('borderModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      editingFacultyId = null;
+    }
+
+    // =========================================================================
+    // 6. 保存・読み込み・削除・JSON
+    // =========================================================================
+    function getSavedRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_RECORDS);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function setSavedRecords(list) {
+      try {
+        localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(list));
+      } catch (e) {
+        showToast('保存領域がいっぱいです');
+      }
+    }
+
+    function saveCurrentRecord() {
+      const list = getSavedRecords();
+      const record = {
+        id: Date.now().toString(),
+        savedAt: new Date().toLocaleString('ja-JP'),
+        title: getDisplayExamTitle(),
+        state: JSON.parse(JSON.stringify(state))
+      };
+      list.unshift(record);
+      setSavedRecords(list);
+      renderSavedList();
+      showToast(`「${record.title}」を保存しました`);
+    }
+
+    function renderSavedList() {
+      const list = getSavedRecords();
+      document.getElementById('savedCountBadge').textContent = list.length;
+      document.getElementById('savedTotalLabel').textContent = `${list.length}件`;
+      const container = document.getElementById('savedListContainer');
+      container.innerHTML = '';
+
+      if (list.length === 0) {
+        container.innerHTML = '<p class="text-xs text-gray-400 text-center py-6">保存されたデータはまだありません。</p>';
+        return;
+      }
+
+      list.forEach(item => {
+        const el = document.createElement('div');
+        el.className = 'border border-gray-200 rounded-xl p-3 bg-gray-50/70 space-y-2';
+        const currLabel = item.state.curriculum === 'new' ? '新課程' : '旧課程';
+        el.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-gray-800 truncate">${item.title}</p>
+              <p class="text-[11px] text-gray-500">${currLabel} ・ 保存: ${item.savedAt}</p>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <button data-load-id="${item.id}" class="flex-1 h-9 rounded-lg bg-waseda text-white text-xs font-bold hover:bg-waseda-dark transition">
+              読み込む
+            </button>
+            <button data-del-id="${item.id}" class="px-3 h-9 rounded-lg border border-gray-300 bg-white text-xs font-bold text-gray-600 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition">
+              削除
+            </button>
+          </div>
+        `;
+        el.querySelector(`[data-load-id="${item.id}"]`).addEventListener('click', () => loadRecord(item));
+        el.querySelector(`[data-del-id="${item.id}"]`).addEventListener('click', () => deleteRecord(item.id));
+        container.appendChild(el);
+      });
+    }
+
+    function loadRecord(item) {
+      state = JSON.parse(JSON.stringify(item.state));
+      syncInputsFromState();
+      switchTab('input');
+      showToast(`「${item.title}」を読み込みました`);
+    }
+
+    function deleteRecord(id) {
+      const list = getSavedRecords().filter(r => r.id !== id);
+      setSavedRecords(list);
+      renderSavedList();
+      showToast('削除しました');
+    }
+
+    function syncInputsFromState() {
+      document.getElementById('examTitleSelect').value = state.examTitle;
+      document.getElementById('customExamTitleInput').value = state.customExamTitle || '';
+      document.getElementById('customExamTitleWrap').classList.toggle('hidden', state.examTitle !== '自由入力');
+
+      renderCurriculumUI();
+      renderSocialOptions();
+      renderBasicSubjects();
+
+      document.getElementById('score-social').value = state.scores.social === null ? '' : state.scores.social;
+      updateBadge('badge-social', state.scores.social);
+
+      updateAllCalculations();
+    }
+
+    function resetAllScores() {
+      state.scores = {
+        engR: null, engL: null, math1A: null, math2BC: null,
+        japanese: null, info1: null,
+        sciBasic1: null, sciBasic2: null, sciAdv: null,
+        social: null
+      };
+      syncInputsFromState();
+      showToast('すべての得点を未入力にリセットしました');
+    }
+
+    function switchTab(tabName) {
+      currentTab = tabName;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`panel-${tabName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('tab-active', b.dataset.tab === tabName);
+      });
+
+      const footerBtn = document.getElementById('btnFooterToggleTab');
+      if (tabName === 'input') {
+        footerBtn.textContent = '判定・ボーダーを見る';
+      } else {
+        footerBtn.textContent = '得点入力に戻る';
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // =========================================================================
+    // 7. イベントリスナー登録・初期化
+    // =========================================================================
+    function init() {
+      loadCustomBorders();
+
+      // タブ切替
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+      document.getElementById('btnGoToResult').addEventListener('click', () => switchTab('result'));
+      document.getElementById('btnFooterToggleTab').addEventListener('click', () => {
+        switchTab(currentTab === 'input' ? 'result' : 'input');
+      });
+
+      // 試験タイトル変更
+      document.getElementById('examTitleSelect').addEventListener('change', (e) => {
+        state.examTitle = e.target.value;
+        document.getElementById('customExamTitleWrap').classList.toggle('hidden', state.examTitle !== '自由入力');
+        const autoCurr = detectCurriculumFromTitle(state.examTitle);
+        if (autoCurr) state.curriculum = autoCurr;
+        renderCurriculumUI();
+        renderSocialOptions();
+        renderBasicSubjects();
+        updateAllCalculations();
+      });
+
+      document.getElementById('customExamTitleInput').addEventListener('input', (e) => {
+        state.customExamTitle = e.target.value;
+        document.getElementById('summaryExamTitle').textContent = getDisplayExamTitle();
+      });
+
+      // 課程手動切替
+      document.querySelectorAll('.curr-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (isAutoCurriculumExam(state.examTitle)) return;
+          state.curriculum = btn.dataset.curriculum;
+          renderCurriculumUI();
+          renderSocialOptions();
+          renderBasicSubjects();
+          updateAllCalculations();
+        });
+      });
+
+      // 理科モード切替
+      document.getElementById('btnSciBasic').addEventListener('click', () => {
+        state.scienceMode = 'basic';
+        updateAllCalculations();
+      });
+      document.getElementById('btnSciAdv').addEventListener('click', () => {
+        state.scienceMode = 'adv';
+        updateAllCalculations();
+      });
+
+      // 理科科目選択
+      document.getElementById('sciBasic1Select').addEventListener('change', (e) => {
+        state.sciBasic1Subject = e.target.value;
+        updateAllCalculations();
+      });
+      document.getElementById('sciBasic2Select').addEventListener('change', (e) => {
+        state.sciBasic2Subject = e.target.value;
+        updateAllCalculations();
+      });
+      document.getElementById('sciAdvSelect').addEventListener('change', (e) => {
+        state.sciAdvSubject = e.target.value;
+        updateAllCalculations();
+      });
+
+      // 理科得点入力
+      ['sciBasic1', 'sciBasic2'].forEach(id => {
+        const el = document.getElementById(`score-${id}`);
+        el.addEventListener('input', () => {
+          const val = parseScoreInput(el.value, 50);
+          state.scores[id] = val;
+          if (val !== null && Number(el.value) > 50) el.value = 50;
+          updateBadge(`badge-${id}`, val);
+          updateAllCalculations();
+        });
+      });
+      const sciAdvEl = document.getElementById('score-sciAdv');
+      sciAdvEl.addEventListener('input', () => {
+        const val = parseScoreInput(sciAdvEl.value, 100);
+        state.scores.sciAdv = val;
+        if (val !== null && Number(sciAdvEl.value) > 100) sciAdvEl.value = 100;
+        updateBadge('badge-sciAdv', val);
+        updateAllCalculations();
+      });
+
+      // 地歴・公民
+      document.getElementById('socialSelect').addEventListener('change', (e) => {
+        state.socialSubject = e.target.value;
+      });
+      const socScoreEl = document.getElementById('score-social');
+      socScoreEl.addEventListener('input', () => {
+        const val = parseScoreInput(socScoreEl.value, 100);
+        state.scores.social = val;
+        if (val !== null && Number(socScoreEl.value) > 100) socScoreEl.value = 100;
+        updateBadge('badge-social', val);
+        updateAllCalculations();
+      });
+
+      // 保存・リセット
+      document.getElementById('btnQuickSave').addEventListener('click', saveCurrentRecord);
+      document.getElementById('btnSaveFromTab').addEventListener('click', saveCurrentRecord);
+      document.getElementById('btnResetAll').addEventListener('click', resetAllScores);
+
+      // JSONエクスポート
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        const payload = {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          records: getSavedRecords(),
+          borders: customBorders
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `waseda_kyotsu_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('JSONをエクスポートしました');
+      });
+
+      // JSONインポート
+      document.getElementById('inputImportJson').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(reader.result);
+            if (Array.isArray(data.records)) {
+              setSavedRecords(data.records);
+            }
+            if (data.borders && typeof data.borders === 'object') {
+              customBorders = data.borders;
+              saveCustomBorders();
+            }
+            renderSavedList();
+            renderFacultyResults();
+            showToast('JSONデータを読み込みました');
+          } catch (err) {
+            showToast('JSONファイルの形式が正しくありません');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // モーダル操作
+      document.getElementById('btnCloseModal').addEventListener('click', closeBorderModal);
+      document.getElementById('borderModal').addEventListener('click', (e) => {
+        if (e.target.id === 'borderModal') closeBorderModal();
+      });
+      document.getElementById('btnResetSingleBorder').addEventListener('click', () => {
+        if (!editingFacultyId) return;
+        delete customBorders[editingFacultyId];
+        saveCustomBorders();
+        renderFacultyResults();
+        closeBorderModal();
+        showToast('ボーダーを初期値に戻しました');
+      });
+      document.getElementById('btnSaveBorderModal').addEventListener('click', () => {
+        if (!editingFacultyId) return;
+        const fac = DEFAULT_FACULTIES.find(f => f.id === editingFacultyId);
+        const val = Number(document.getElementById('modalBorderScore').value);
+        if (Number.isNaN(val) || val < 0 || val > fac.totalMax) {
+          showToast(`0〜${fac.totalMax}の間で入力してください`);
+          return;
+        }
+        customBorders[editingFacultyId] = {
+          borderScore: val,
+          source: document.getElementById('modalSource').value.trim() || '自己設定',
+          updatedAt: document.getElementById('modalUpdatedAt').value.trim() || new Date().toISOString().slice(0, 10)
+        };
+        saveCustomBorders();
+        renderFacultyResults();
+        closeBorderModal();
+        showToast('ボーダー情報を更新しました');
+      });
+
+      // 初期描画
+      syncInputsFromState();
+      renderSavedList();
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
